@@ -60,6 +60,10 @@ impl QuadReason {
             _ => QuadReason::LockdownPolicy,
         }
     }
+
+    pub fn to_bits(self) -> u8 {
+    self as u8
+   }
 }
 
 impl From<u8> for QuadReason {
@@ -114,4 +118,24 @@ impl QuadPack4 {
         let val = (state.to_bits() & 0b11) << shift;
         self.0 = (self.0 & mask) | val;
     }
+
+    /// Packs four quaternary states (`00`, `01`, `10`, `11`) into a single `u8` (2 bits per lane).
+    pub fn from_lanes(lanes: [QuadState; 4]) -> Self {
+        let mut pack = Self::new();
+        for (idx, state) in lanes.into_iter().enumerate() {
+            pack.set(idx as u8, state);
+        }
+        pack
+    }
+
+    /// Unpacks all four quaternary lanes (`0..=3`) into an array of `QuadState`.
+    pub fn to_lanes(self) -> [QuadState; 4] {
+        [
+            self.get(0),
+            self.get(1),
+            self.get(2),
+            self.get(3),
+        ]
+    }
+    
 }

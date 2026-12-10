@@ -36,5 +36,6 @@ impl SystemMetrics {
         let gpu_comp = ((self.gpu_temp_celsius.min(100) as f32) / 100.0) * 20.0;
 
         (ram_comp + cpu_comp + io_comp + net_comp + gpu_comp).round() as u32
+
     }
 }

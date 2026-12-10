@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 4e6677b7168f7311d071698587455d754899cab48013709134841330538bb766 # shrinks to metrics = SystemMetrics { ram_usage_pct: 82, cpu_usage_pct: 113, io_wait_pct: 193, network_load_pct: 176, gpu_temp_celsius: 10 }

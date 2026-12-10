@@ -1,6 +1,7 @@
-use std::process::Command;
-use std::process::Stdio;
+use std::process::{Command, ExitStatus, Stdio};
 
+/// Low-level executor that performs concrete OS/webhook side effects without policy checks.
+#[derive(Debug, Default, Clone, Copy)]
 pub struct ActionExecutor;
 
 impl ActionExecutor {
@@ -34,9 +35,66 @@ impl ActionExecutor {
                 .spawn();
         }
     }
+
+    pub fn new() -> Self {
+        Self
+    }
+
+    /// Runs a fixed, non-interpolated alert message using `arg` (never shell-expanded).
+    pub fn run_alert_process(&self, message: &str) -> Result<(), &'static str> {
+        #[cfg(target_os = "windows")]
+        let status: Result<ExitStatus, std::io::Error> = Command::new("cmd")
+            .args(["/C", "echo", message])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+
+        #[cfg(not(target_os = "windows"))]
+        let status: Result<ExitStatus, std::io::Error> = Command::new("sh")
+            .args(["-c", "printf '%s\\n' \"$1\"", "sh", message])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+
+        match status {
+            Ok(s) if s.success() => Ok(()),
+            Ok(_) => Err("Alert command exited with non-zero status"),
+            Err(_) => Err("Failed to spawn alert process"),
+        }
+    }
+
+    /// Dispatches a JSON webhook payload via `curl` with explicit flags and timeout.
+    pub fn post_json_webhook(&self, webhook_url: &str, payload: &str) -> Result<(), &'static str> {
+        let status: Result<ExitStatus, std::io::Error> = Command::new("curl")
+            .args([
+                "-sS",
+                "--fail",
+                "--max-time",
+                "3",
+                "-X",
+                "POST",
+                "-H",
+                "Content-Type: application/json",
+                "-d",
+                payload,
+                webhook_url,
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+
+        match status {
+            Ok(s) if s.success() => Ok(()),
+            Ok(_) => Err("Webhook request failed"),
+            Err(_) => Err("Failed to invoke curl"),
+        }
+    }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ActionConfig {
     pub allow_shell_commands: bool,
     pub allow_webhook: bool,
@@ -62,7 +120,11 @@ impl SafeActionExecutor {
 
     /// Executes a fixed, non-interpolated alert message when explicitly allowed.
     /// Avoids arbitrary shell expansion and ignores untrusted input strings.
-    pub fn execute_alert(&self, state_code_bits: u8, threat_score: u32) -> Result<(), &'static str> {
+    pub fn execute_alert(
+        &self,
+        state_code_bits: u8,
+        threat_score: u32,
+    ) -> Result<(), &'static str> {
         if !self.config.allow_shell_commands {
             return Err("Shell commands are disabled by ActionConfig");
         }
@@ -73,27 +135,7 @@ impl SafeActionExecutor {
             _ => return Ok(()),
         };
 
-        #[cfg(target_os = "windows")]
-        let status = Command::new("cmd")
-            .args(["/C", "echo", &alert_msg])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-
-        #[cfg(not(target_os = "windows"))]
-        let status = Command::new("sh")
-            .args(["-c", "printf '%s\\n' \"$1\"", "sh", &alert_msg])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-
-        match status {
-            Ok(s) if s.success() => Ok(()),
-            Ok(_) => Err("Alert command exited with non-zero status"),
-            Err(_) => Err("Failed to spawn alert process"),
-        }
+        ActionExecutor::new().run_alert_process(&alert_msg)
     }
 
     pub fn send_json_webhook(
@@ -114,30 +156,6 @@ impl SafeActionExecutor {
             state_code_bits & 0b11,
             threat_score
         );
-
-        let status = Command::new("curl")
-            .args([
-                "-sS",
-                "--fail",
-                "--max-time",
-                "3",
-                "-X",
-                "POST",
-                "-H",
-                "Content-Type: application/json",
-                "-d",
-                &payload,
-                webhook_url,
-            ])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-
-        match status {
-            Ok(s) if s.success() => Ok(()),
-            Ok(_) => Err("Webhook request failed"),
-            Err(_) => Err("Failed to invoke curl"),
-        }
+        ActionExecutor::new().post_json_webhook(webhook_url, &payload)    
     }
 }

@@ -85,7 +85,7 @@ pub struct OsTelemetrySnapshot {
 #[cfg(target_os = "windows")]
 pub mod win_telemetry {
     use super::OsTelemetrySnapshot;
-    use crate::native_api::win_api::{GetCurrentProcessId, GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    use crate::telemetry::native_api::win_api::{GetCurrentProcessId, GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use std::mem::size_of;
 
     pub fn collect_snapshot() -> OsTelemetrySnapshot {
